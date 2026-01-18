@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Hockey Stat Sheet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  body { font-family: Arial, sans-serif; margin:0; }
+  nav { display:flex; background:#111; color:#fff; }
+  nav button { flex:1; padding:12px; background:none; border:none; color:#fff; }
+  nav button.active { background:#333; }
+  section { display:none; padding:12px; }
+  section.active { display:block; }
+  button { padding:8px 12px; margin:6px 4px 6px 0; }
+  input, select { padding:6px; margin:4px 0; width:100%; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .card { border:1px solid #ddd; padding:8px; margin:8px 0; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; }
+  .modal .content { background:#fff; padding:16px; width:90%; max-width:420px; }
+  .muted { color:#666; font-size:12px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <button data-tab="seasons" class="active">Seasons</button>
+  <button data-tab="teams">Teams</button>
+  <button data-tab="rosters">Rosters</button>
+  <button data-tab="newgame">New Game</button>
+  <button data-tab="game">Game</button>
+</nav>
+
+<!-- SEASONS -->
+<section id="seasons" class="active">
+  <h2>Seasons</h2>
+  <input id="seasonName" placeholder="Season name" />
+  <button id="addSeason">Add Season</button>
+  <ul id="seasonList"></ul>
+</section>
+
+<!-- TEAMS -->
+<section id="teams">
+  <h2>Teams</h2>
+  <input id="teamName" placeholder="Team name" />
+  <input id="teamAbbr" placeholder="Abbreviation" />
+  <button id="addTeam">Add Team</button>
+  <ul id="teamList"></ul>
+</section>
+
+<!-- ROSTERS -->
+<section id="rosters">
+  <h2>Rosters</h2>
+  <select id="rosterTeam"></select>
+  <div class="row">
+    <input id="playerName" placeholder="Player name" />
+    <input id="playerNumber" placeholder="Number" />
+    <select id="playerPosition">
+      <option value="F">Forward</option>
+      <option value="D">Defense</option>
+      <option value="G">Goalie</option>
+    </select>
+  </div>
+  <button id="addPlayer">Add Player</button>
+  <ul id="rosterList"></ul>
+</section>
+
+<!-- NEW GAME -->
+<section id="newgame">
+  <h2>New Game</h2>
+  <div class="card">
+    <label>Season</label>
+    <select id="ngSeason"></select>
+    <label>Home Team</label>
+    <select id="ngHome"></select>
+    <label>Away Team</label>
+    <select id="ngAway"></select>
+    <label>Home Starting Goalie</label>
+    <select id="ngHomeG"></select>
+    <label>Away Starting Goalie</label>
+    <select id="ngAwayG"></select>
+    <button id="startGame">Start Game</button>
+    <div class="muted">Select teams and starting goalies to begin.</div>
+  </div>
+</section>
+
+<!-- GAME -->
+<section id="game">
+  <h2>Game</h2>
+  <div id="gameStatus" class="muted">No active game.</div>
+
+  <div class="card">
+    <strong>Scoring</strong><br/>
+    <button id="addGoal">Add Goal</button>
+    <button id="addShot">Add Shot</button>
+  </div>
+
+  <div class="card">
+    <strong>Penalties</strong><br/>
+    <button id="addPenalty">Add Penalty</button>
+  </div>
+
+  <div class="card">
+    <strong>Faceoffs</strong><br/>
+    <button id="foHome">Home Faceoff Win</button>
+    <button id="foAway">Away Faceoff Win</button>
+  </div>
+
+  <div class="card">
+    <strong>Goalies</strong><br/>
+    <button id="chgHomeG">Change Home Goalie</button>
+    <button id="chgAwayG">Change Away Goalie</button>
+  </div>
+
+  <div class="card">
+    <strong>Flow</strong><br/>
+    <button id="advancePeriod">Advance Period</button>
+    <button id="endGame">End Game</button>
+  </div>
+
+  <div class="card">
+    <strong>Goal Log</strong>
+    <ul id="goalLog"></ul>
+  </div>
+</section>
+
+<!-- GENERIC MODAL -->
+<div id="modal" class="modal">
+  <div class="content" id="modalContent"></div>
+</div>
+
+<script>
+/* ---------- STATE ---------- */
+const state = {
+  seasons: [],
+  teams: [],
+  rosters: {},
+  currentSeason: null,
+  game: null
+};
+
+/* ---------- NAV ---------- */
+document.querySelectorAll('nav button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById(b.dataset.tab).classList.add('active');
+  };
+});
+
+/* ---------- HELPERS ---------- */
+const $ = id=>document.getElementById(id);
+const modal = $('modal');
+function openModal(html){ $('modalContent').innerHTML=html; modal.style.display='flex'; }
+function closeModal(){ modal.style.display='none'; }
+function requireGame(){ if(!state.game){ alert('Start a game first'); return false;} return true; }
+
+/* ---------- SEASONS ---------- */
+$('addSeason').onclick=()=>{
+  const n=$('seasonName').value.trim(); if(!n) return;
+  state.seasons.push({name:n});
+  state.currentSeason=n;
+  renderSeasons(); renderNewGame();
+};
+function renderSeasons(){
+  $('seasonList').innerHTML='';
+  state.seasons.forEach(s=>{
+    const li=document.createElement('li'); li.textContent=s.name; $('seasonList').appendChild(li);
+  });
+}
+
+/* ---------- TEAMS ---------- */
+$('addTeam').onclick=()=>{
+  if(!state.currentSeason) return alert('Add a season first');
+  const n=$('teamName').value.trim(), a=$('teamAbbr').value.trim();
+  if(!n||!a) return;
+  state.teams.push({name:n, abbr:a});
+  state.rosters[n]=[];
+  renderTeams(); renderRosters(); renderNewGame();
+};
+function renderTeams(){
+  $('teamList').innerHTML='';
+  state.teams.forEach(t=>{
+    const li=document.createElement('li'); li.textContent=`${t.abbr} – ${t.name}`; $('teamList').appendChild(li);
+  });
+}
+
+/* ---------- ROSTERS ---------- */
+function renderRosters(){
+  $('rosterTeam').innerHTML='';
+  state.teams.forEach(t=>{
+    const o=document.createElement('option'); o.value=t.name; o.textContent=t.name; $('rosterTeam').appendChild(o);
+  });
+  renderRosterList();
+}
+$('rosterTeam').onchange=renderRosterList;
+$('addPlayer').onclick=()=>{
+  const team=$('rosterTeam').value; if(!team) return;
+  state.rosters[team].push({
+    name:$('playerName').value,
+    number:$('playerNumber').value,
+    position:$('playerPosition').value,
+    shots:0, goals:0, assists:0,
+    pim:0, foT:0, foW:0
+  });
+  renderRosterList();
+};
+function renderRosterList(){
+  const t=$('rosterTeam').value;
+  $('rosterList').innerHTML='';
+  (state.rosters[t]||[]).forEach(p=>{
+    const li=document.createElement('li');
+    li.textContent=`#${p.number} ${p.name} (${p.position})`;
+    $('rosterList').appendChild(li);
+  });
+}
+
+/* ---------- NEW GAME ---------- */
+function renderNewGame(){
+  $('ngSeason').innerHTML='';
+  state.seasons.forEach(s=>{ const o=document.createElement('option'); o.value=s.name; o.textContent=s.name; $('ngSeason').appendChild(o); });
+  $('ngHome').innerHTML=''; $('ngAway').innerHTML='';
+  state.teams.forEach(t=>{
+    ['ngHome','ngAway'].forEach(id=>{
+      const o=document.createElement('option'); o.value=t.name; o.textContent=t.name; $(id).appendChild(o);
+    });
+  });
+  renderGoalieSelects();
+}
+$('ngHome').onchange=renderGoalieSelects;
+$('ngAway').onchange=renderGoalieSelects;
+function renderGoalieSelects(){
+  const h=$('ngHome').value, a=$('ngAway').value;
+  $('ngHomeG').innerHTML=''; $('ngAwayG').innerHTML='';
+  (state.rosters[h]||[]).filter(p=>p.position==='G').forEach(p=>{
+    const o=document.createElement('option'); o.value=p.name; o.textContent=p.name; $('ngHomeG').appendChild(o);
+  });
+  (state.rosters[a]||[]).filter(p=>p.position==='G').forEach(p=>{
+    const o=document.createElement('option'); o.value=p.name; o.textContent=p.name; $('ngAwayG').appendChild(o);
+  });
+}
+$('startGame').onclick=()=>{
+  state.game={
+    season:$('ngSeason').value,
+    home:$('ngHome').value,
+    away:$('ngAway').value,
+    period:1, phase:'REG',
+    goalLog:[],
+    goalies:{
+      home:{current:$('ngHomeG').value},
+      away:{current:$('ngAwayG').value}
+    }
+  };
+  $('gameStatus').textContent=`Live: ${state.game.home} vs ${state.game.away} — Period ${state.game.period}`;
+  document.querySelector('nav button[data-tab="game"]').click();
+};
+
+/* ---------- GAME ACTIONS ---------- */
+$('addGoal').onclick=()=>{
+  if(!requireGame()) return;
+  openModal(`
+    <h3>Add Goal</h3>
+    <label>Team</label>
+    <select id="gTeam"><option>${state.game.home}</option><option>${state.game.away}</option></select>
+    <label>Scorer</label><input id="gScorer" placeholder="Name" />
+    <label>Assist(s)</label><input id="gAst" placeholder="Optional" />
+    <label>Tag</label>
+    <select id="gTag"><option>EV</option><option>PP</option><option>SH</option><option>EN</option><option>PS</option></select>
+    <button id="gOk">Confirm</button>
+    <button onclick="closeModal()">Cancel</button>
+  `);
+  $('gOk').onclick=()=>{
+    state.game.goalLog.push({
+      team:$('gTeam').value, scorer:$('gScorer').value, ast:$('gAst').value, tag:$('gTag').value, p:state.game.period
+    });
+    renderGoalLog(); closeModal();
+  };
+};
+function renderGoalLog(){
+  $('goalLog').innerHTML='';
+  state.game.goalLog.forEach(g=>{
+    const li=document.createElement('li');
+    li.textContent=`P${g.p} ${g.team}: ${g.scorer} (${g.ast}) [${g.tag}]`;
+    $('goalLog').appendChild(li);
+  });
+}
+
+$('addShot').onclick=()=>{ if(requireGame()) alert('Shot recorded (stub)'); };
+$('addPenalty').onclick=()=>{ if(requireGame()) alert('Penalty recorded (stub)'); };
+
+function faceoff(team){
+  if(!requireGame()) return;
+  openModal(`<h3>${team} Faceoff Win</h3><button id="foOk">Confirm</button><button onclick="closeModal()">Cancel</button>`);
+  $('foOk').onclick=()=>closeModal();
+}
+$('foHome').onclick=()=>faceoff(state.game?.home);
+$('foAway').onclick=()=>faceoff(state.game?.away);
+
+$('chgHomeG').onclick=()=>requireGame()&&alert('Home goalie changed (stub)');
+$('chgAwayG').onclick=()=>requireGame()&&alert('Away goalie changed (stub)');
+
+$('advancePeriod').onclick=()=>{
+  if(!requireGame()) return;
+  if(state.game.period<3){ state.game.period++; }
+  else if(state.game.phase==='REG'){ state.game.phase='OT'; }
+  $('gameStatus').textContent=`Live: ${state.game.home} vs ${state.game.away} — ${state.game.phase==='REG'?'Period '+state.game.period:'OT'}`;
+};
+
+$('endGame').onclick=()=>{ if(requireGame()) alert('Game ended'); };
+</script>
+</body>
+</html>
